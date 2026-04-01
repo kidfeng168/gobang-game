@@ -18,6 +18,7 @@ class GobangGame {
     this.board = [];
     this.currentPlayer = BLACK;
     this.gameOver = false;
+    this.isProcessingClick = false;
 
     this.init();
   }
@@ -43,7 +44,20 @@ class GobangGame {
   }
 
   bindEvents() {
+    // 鼠标事件
     this.canvas.addEventListener('click', (e) => this.handleClick(e));
+
+    // 触摸事件 - 移动端支持
+    this.canvas.addEventListener('touchstart', (e) => {
+      e.preventDefault();
+      const touch = e.touches[0];
+      const clickEvent = {
+        clientX: touch.clientX,
+        clientY: touch.clientY
+      };
+      this.handleClick(clickEvent);
+    }, { passive: false });
+
     this.restartBtn.addEventListener('click', () => {
       this.resetBoard();
       this.drawBoard();
@@ -51,7 +65,10 @@ class GobangGame {
   }
 
   handleClick(e) {
-    if (this.gameOver) return;
+    // 快速点击防护
+    if (this.gameOver || this.isProcessingClick) return;
+
+    this.isProcessingClick = true;
 
     const rect = this.canvas.getBoundingClientRect();
     const scaleX = this.canvas.width / rect.width;
@@ -63,26 +80,36 @@ class GobangGame {
     const col = Math.round((x - PADDING) / CELL_SIZE);
     const row = Math.round((y - PADDING) / CELL_SIZE);
 
+    // 边界验证
     if (col < 0 || col >= BOARD_SIZE || row < 0 || row >= BOARD_SIZE) {
+      this.isProcessingClick = false;
       return;
     }
 
     if (this.board[row][col] !== EMPTY) {
+      this.isProcessingClick = false;
       return;
     }
 
     this.placePiece(row, col);
+
+    // 释放锁
+    setTimeout(() => {
+      this.isProcessingClick = false;
+    }, 100);
   }
 
   placePiece(row, col) {
     this.board[row][col] = this.currentPlayer;
     this.drawPiece(row, col, this.currentPlayer);
 
-    if (this.checkWin(row, col)) {
+    const winningPieces = this.checkWin(row, col);
+    if (winningPieces) {
       this.gameOver = true;
       const winner = this.currentPlayer === BLACK ? '黑棋' : '白棋';
       this.messageEl.textContent = `${winner}获胜！`;
       this.messageEl.className = 'message win';
+      this.highlightWinLine(winningPieces);
       return;
     }
 
@@ -193,12 +220,14 @@ class GobangGame {
 
     for (const [[dx1, dy1], [dx2, dy2]] of directions) {
       let count = 1;
+      const winningPieces = [[row, col]];
 
       let r = row + dx1;
       let c = col + dy1;
       while (r >= 0 && r < BOARD_SIZE && c >= 0 && c < BOARD_SIZE) {
         if (this.board[r][c] === player) {
           count++;
+          winningPieces.push([r, c]);
           r += dx1;
           c += dy1;
         } else {
@@ -211,6 +240,7 @@ class GobangGame {
       while (r >= 0 && r < BOARD_SIZE && c >= 0 && c < BOARD_SIZE) {
         if (this.board[r][c] === player) {
           count++;
+          winningPieces.push([r, c]);
           r += dx2;
           c += dy2;
         } else {
@@ -219,11 +249,11 @@ class GobangGame {
       }
 
       if (count >= 5) {
-        return true;
+        return winningPieces;
       }
     }
 
-    return false;
+    return null;
   }
 
   checkDraw() {
@@ -235,6 +265,26 @@ class GobangGame {
       }
     }
     return true;
+  }
+
+  highlightWinLine(winningPieces) {
+    this.ctx.save();
+    this.ctx.strokeStyle = '#ff0000';
+    this.ctx.lineWidth = 3;
+    this.ctx.shadowColor = '#ff0000';
+    this.ctx.shadowBlur = 10;
+
+    for (const [row, col] of winningPieces) {
+      const x = PADDING + col * CELL_SIZE;
+      const y = PADDING + row * CELL_SIZE;
+      const radius = CELL_SIZE * 0.35;
+
+      this.ctx.beginPath();
+      this.ctx.arc(x, y, radius, 0, Math.PI * 2);
+      this.ctx.stroke();
+    }
+
+    this.ctx.restore();
   }
 }
 
